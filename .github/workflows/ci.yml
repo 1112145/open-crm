@@ -1,0 +1,50 @@
+name: Verify Open CRM
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: local-only
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:local-only@127.0.0.1:5432/postgres?sslmode=disable
+      TEST_DATABASE_URL: postgres://postgres:local-only@127.0.0.1:5432/postgres?sslmode=disable
+      ADMIN_EMAIL: pilot@example.test
+      BASE_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: |
+          test -z "$(gofmt -l *.go)"
+          go vet ./...
+          go test -count=1 ./...
+          go build -o open-crm .
+      - working-directory: web
+        run: |
+          npm ci
+          npm test
+          npx prettier --check src e2e
+          npm run build
+          npx playwright install --with-deps chromium
+      - run: |
+          export ADMIN_PASSWORD="$(openssl rand -hex 20)"
+          ./open-crm seed
+          ./open-crm serve &
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS "$BASE_URL/ready"
+          cd web
+          npm run e2e
+      - run: docker build -t open-crm:ci .
