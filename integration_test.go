@@ -49,7 +49,9 @@ func (c client) record(id string) M {
 	}
 	return r
 }
-func TestSales(t *testing.T) {
+
+// isolated serves the CRM from a schema of its own.
+func isolated(t *testing.T) *httptest.Server {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set TEST_DATABASE_URL for the PostgreSQL suite")
@@ -58,23 +60,27 @@ func TestSales(t *testing.T) {
 	check(e)
 	pool, e := sql.Open("pgx", dsn)
 	check(e)
-	defer pool.Close()
+	t.Cleanup(func() { pool.Close() })
 	ns := "test_" + uid()
 	_, e = pool.Exec("create schema " + ns)
 	check(e)
-	defer pool.Exec("drop schema " + ns + " cascade")
+	t.Cleanup(func() { pool.Exec("drop schema " + ns + " cascade") })
 	q := u.Query()
 	q.Set("search_path", ns)
 	u.RawQuery = q.Encode()
 	db, e = sql.Open("pgx", u.String())
 	check(e)
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	migrate()
 	migrate()
 	srv := httptest.NewServer(server())
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 	t.Setenv("BASE_URL", srv.URL)
 	t.Setenv("SETUP_KEY", uid())
+	return srv
+}
+func TestSales(t *testing.T) {
+	srv := isolated(t)
 	makeClient := func() client { cookies, _ := cookiejar.New(nil); return client{t, srv.URL, &http.Client{Jar: cookies}} }
 	admin := makeClient()
 	rep := makeClient()

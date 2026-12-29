@@ -37,7 +37,15 @@ watchEffect(() => {
 const loading = ref(true),
   mode = ref("login"),
   notice = ref(""),
-  access = location.hash.startsWith("#access=") ? location.hash.slice(8) : "";
+  sso = ref(""),
+  access = location.hash.startsWith("#access=") ? location.hash.slice(8) : "",
+  denied = location.hash.startsWith("#signin=") ? location.hash.slice(8) : "";
+const reasons = {
+  account:
+    "You are not an active member of this workspace. Ask an administrator for access.",
+  email: "Your identity provider has not verified your email address.",
+  failed: "The identity provider could not sign you in. Try again.",
+};
 const creds = ref({
   workspace: localStorage.getItem("workspace") || "main",
   token: access,
@@ -76,6 +84,18 @@ async function signout() {
   db.value = null;
   location.replace("/");
 }
+async function status() {
+  await perform(async () => {
+    const server = await api("status");
+    if (server.setup) mode.value = "setup";
+    sso.value = server.sso;
+  });
+}
+function provider() {
+  const workspace = creds.value.workspace || "main";
+  localStorage.setItem("workspace", workspace);
+  location.assign("/auth/start?workspace=" + encodeURIComponent(workspace));
+}
 async function enter() {
   await perform(async () => {
     let c = creds.value;
@@ -109,14 +129,15 @@ onMounted(async () => {
   if (access) {
     history.replaceState(null, "", "/");
     mode.value = "redeem";
+    await status();
   } else {
+    if (denied) history.replaceState(null, "", "/");
     route();
     try {
       await refresh();
     } catch {
-      await perform(async () => {
-        if ((await api("status")).setup) mode.value = "setup";
-      });
+      await status();
+      if (denied) ui.error = reasons[denied] || reasons.failed;
     }
   }
   loading.value = false;
@@ -216,6 +237,9 @@ onUnmounted(() => {
             }[mode],
           )
         }}<I name="ArrowRight" />
+      </button>
+      <button type="button" v-if="sso && mode === 'login'" @click="provider">
+        {{ tr("Continue with {name}", { name: sso }) }}
       </button>
       <button
         type="button"

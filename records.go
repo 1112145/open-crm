@@ -46,7 +46,7 @@ func (a *app) state(me M, in M) snapshot {
 	if in.s("stamp") != "" && in.s("stamp") == me.s("data_stamp") && in.s("user") == me.s("id") {
 		set.rows = "null"
 	}
-	members := a.all(`select id,name,role,team,email,active,password='' pending from members where w=$1 and ($2='admin' or team=$3 or id=$4) order by name`, a.w, a.role, a.team, a.person)
+	members := a.all(`select id,name,role,team,email,active,password='' and identity is null pending from members where w=$1 and ($2='admin' or team=$3 or id=$4) order by name`, a.w, a.role, a.team, a.person)
 	views := a.all(`select id,person,shared,spec from views where w=$1 and (person=$2 or shared and person in(select id from members where w=$1 and team=$3))`, a.w, a.person, a.team)
 	notifications := a.all(`select i.id,i.task,i.at from inbox i join records r on r.id=i.task and r.w=i.w where i.w=$1 and i.person=$2 and r.owner=i.person and not r.archived and r.body->>'status'='Open' order by at desc`, a.w, a.person)
 	jobs := a.all(`select id,status,progress,result,created from jobs where w=$1 and person=$2 and kind='import' order by created desc limit 10`, a.w, a.person)

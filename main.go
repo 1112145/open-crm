@@ -126,7 +126,7 @@ func (a *app) handle(action string, in M) any {
 	case "login", "reset", "redeem", "setup":
 		return a.auth(action, in)
 	case "status":
-		return M{"setup": a.one("select id from workspaces limit 1") == nil && os.Getenv("SETUP_KEY") != ""}
+		return M{"setup": a.one("select id from workspaces limit 1") == nil && os.Getenv("SETUP_KEY") != "", "sso": ssoName()}
 	case "logout":
 		a.exec("delete from tokens where digest=$1", a.session())
 		a.cookie("")
@@ -202,6 +202,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 func server() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", api)
+	mux.HandleFunc("GET /auth/start", sso(ssoStart))
+	mux.HandleFunc("GET /auth/callback", sso(ssoFinish))
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		var n int
 		if db.QueryRowContext(r.Context(), "select version from migrations where version=1").Scan(&n) != nil {
@@ -249,6 +251,9 @@ func main() {
 		cli(cmd)
 		return
 	case "serve", "worker":
+		if e := checkSSO(); e != nil {
+			log.Fatal(e)
+		}
 	default:
 		log.Fatal("Use serve, migrate, create-admin, seed or worker")
 	}

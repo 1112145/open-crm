@@ -73,3 +73,7 @@ CREATE INDEX IF NOT EXISTS record_matching ON records USING gin
  (lower(coalesce(body->>'name','') || ' ' || coalesce(body->>'email','') || ' ' ||
  coalesce(body->>'digits','') || ' ' || coalesce(body->>'domain','')) public.gin_trgm_ops)
  WHERE NOT archived;
+
+-- The issuer and subject of the person at the OpenID Connect provider.
+ALTER TABLE members ADD COLUMN IF NOT EXISTS identity text;
+CREATE UNIQUE INDEX IF NOT EXISTS member_identity ON members(w,identity);

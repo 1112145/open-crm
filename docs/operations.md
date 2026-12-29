@@ -16,6 +16,20 @@ unset ADMIN_PASSWORD
 
 Use at least 12 characters and at most 72 bytes. To create another isolated workspace, pass `-e WORKSPACE=another-team -e WORKSPACE_NAME="Another Team"` before `app`. IDs are lowercase letters, numbers and hyphens. The CLI refuses to replace an existing workspace. Separate accounts sign in using their workspace IDs.
 
+## Sign in with an identity provider
+
+Members can sign in through any OpenID Connect provider, such as Keycloak, authentik or Microsoft Entra ID, next to their password.
+
+1. Create a confidential client with the authorization code flow and the redirect address `<BASE_URL>/auth/callback`.
+2. Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, and optionally `OIDC_NAME` for the text of the button. Write the issuer exactly as the provider publishes it, including a slash at the end. Restart the app.
+3. Invite people in **Settings → Team** as before. Role and team come from the workspace, not from the provider. An invited member can skip the link and use the button.
+
+The provider has to send `email` and `email_verified: true`. The first sign-in links the member who has that address, and later ones recognize the person by the issuer and subject, even with a new address. Only use a provider that confirms the addresses of its people: whoever has a member's address confirmed there can sign in as that member. authentik reports every address as unverified until you [replace its `email` scope mapping](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/).
+
+Sign-out ends the session in the CRM, not at the provider. Blocking someone at the provider stops new sign-ins, and an open session lasts up to 12 hours. Disable the member or choose **Revoke** in the CRM to end it at once.
+
+Passwords keep working, so keep one administrator with a password for the day the provider is unavailable. The CRM does not let you disable the last one.
+
 ## Inspect and recover
 
 - Run `docker compose ps` and check `GET /ready` for an HTTP 200 response. Check `docker compose logs --tail 100 app` and `docker compose logs --tail 100 db` after a failure.
