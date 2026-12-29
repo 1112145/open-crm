@@ -1,4 +1,12 @@
 <script setup>
+import {
+  tr,
+  message,
+  pipelineLabel,
+  locale,
+  isDefaultLabel,
+  filterLabels,
+} from "./i18n";
 import { ref, computed, watch, nextTick } from "vue";
 import {
   db,
@@ -56,6 +64,10 @@ const caption = {
   lifecycle: "Lifecycle",
   owner: "Owner",
   task: "Next task",
+  next: "Next step",
+  reason: "Loss reason",
+  external: "External ID",
+  role: "Job title",
   close: "Close date",
   related: "Related to",
   due: "Due date",
@@ -75,8 +87,7 @@ const options = computed(() => [
 ]);
 const label = (id) =>
   fields(k).find((f) => f.id === id)?.name ||
-  caption[id] ||
-  id.charAt(0).toUpperCase() + id.slice(1);
+  tr(caption[id] || id.charAt(0).toUpperCase() + id.slice(1));
 const initial = () => ({
   q: "",
   owner: "",
@@ -128,25 +139,37 @@ function prop(r, key) {
   }
   return b.custom?.[key] ?? b[key] ?? "";
 }
+function isTranslatedField(key) {
+  return (
+    ["status", "lifecycle", "priority", "type"].includes(key) ||
+    fields(k).some((f) => f.id === key && f.type === "boolean")
+  );
+}
 function show(r, key) {
   if (key === "amount") return money(r.body.amount);
   if (["close", "due", "updated"].includes(key))
     return date(prop(r, key), key === "due");
-  return prop(r, key) || "—";
+  if (key === "stage") return pipelineLabel(stage(r.body)) || "—";
+  const value = prop(r, key);
+  return (isTranslatedField(key) ? tr(value) : value) || "—";
 }
 function compare(r, rule) {
   if (rule.key !== "name" && !options.value.includes(rule.key)) return false;
-  const v = fold(prop(r, rule.key)),
+  const raw = prop(r, rule.key),
+    v = fold(raw),
     p = fold(rule.value);
-  return rule.op === "contains"
-    ? v.includes(p)
-    : rule.op === "is"
-      ? v === p
-      : rule.op === "empty"
-        ? !v
-        : rule.op === "above"
-          ? Number(v) > Number(p)
-          : Number(v) < Number(p);
+  if (rule.op === "contains" || rule.op === "is") {
+    const labels =
+      isTranslatedField(rule.key) ||
+      (rule.key === "stage" && isDefaultLabel(stage(r.body)))
+        ? filterLabels(raw)
+        : [raw];
+    return labels.some((label) =>
+      rule.op === "is" ? fold(label) === p : fold(label).includes(p),
+    );
+  }
+  if (rule.op === "empty") return !v;
+  return rule.op === "above" ? Number(v) > Number(p) : Number(v) < Number(p);
 }
 const filtered = computed(() => {
   let x = f.value,
@@ -195,7 +218,9 @@ const filtered = computed(() => {
         v = prop(b, x.sort);
       return (
         (x.desc ? -1 : 1) *
-        (typeof u === "number" ? u - v : String(u ?? "").localeCompare(v ?? ""))
+        (typeof u === "number"
+          ? u - v
+          : String(u ?? "").localeCompare(v ?? "", locale.value))
       );
     });
 });
@@ -254,7 +279,11 @@ function change(r, id) {
     edit(x);
     return;
   }
-  save("save", x, "Deal moved to " + s.name).then((result) => {
+  save(
+    "save",
+    x,
+    tr("Deal moved to {stage}", { stage: pipelineLabel(s) }),
+  ).then((result) => {
     if (!result)
       perform(async () => {
         db.value = await api("state");
@@ -276,7 +305,7 @@ async function exportData() {
       k + "s.csv",
       Papa.unparse([cols, ...lines], { escapeFormulae: true }),
     );
-    toast("Exported " + lines.length + " records");
+    toast(tr("Exported {count} records", { count: lines.length }));
   });
 }
 function done(r) {
@@ -301,7 +330,7 @@ if (ui.activeFilter?.kind === k) {
   <div class="records">
     <div class="pagehead">
       <div class="row">
-        <h1>{{ labels[k] }}</h1>
+        <h1>{{ tr(labels[k]) }}</h1>
         <span class="count">{{ filtered.length }}</span>
       </div>
       <div class="row actions">
@@ -312,49 +341,53 @@ if (ui.activeFilter?.kind === k) {
             go('imports');
           "
         >
-          <I name="Upload" />Import
+          <I name="Upload" />{{ tr("Import") }}
         </button>
         <button
           v-if="k !== 'task' && admin && !f.archive"
-          title="Export filtered records"
-          aria-label="Export filtered records"
+          :title="tr('Export filtered records')"
+          :aria-label="tr('Export filtered records')"
           @click="exportData"
         >
-          <I name="Download" /><span class="desktop">Export</span>
+          <I name="Download" /><span class="desktop">{{ tr("Export") }}</span>
         </button>
         <button class="primary" @click="create(k)">
-          <I name="Plus" />Add {{ singular[k] }}
+          <I name="Plus" />{{ tr("Add {kind}", { kind: tr(singular[k]) }) }}
         </button>
       </div>
     </div>
     <div class="toolbar">
       <div class="segment" v-if="deals && !scope && !f.archive">
         <button
-          aria-label="Board"
+          :aria-label="tr('Board')"
           :class="{ on: onBoard }"
           @click="switchMode('board')"
         >
-          <I name="Columns3" /><span>Board</span></button
+          <I name="Columns3" /><span>{{ tr("Board") }}</span></button
         ><button
-          aria-label="List"
+          :aria-label="tr('List')"
           :class="{ on: !onBoard }"
           @click="switchMode('list')"
         >
-          <I name="Table2" /><span>List</span>
+          <I name="Table2" /><span>{{ tr("List") }}</span>
         </button>
       </div>
       <select
         class="strong"
         v-if="deals && !scope"
-        aria-label="Pipeline"
+        :aria-label="tr('Pipeline')"
         v-model="ui.pipe"
         @change="setPipe"
       >
         <option v-for="p in config.pipelines" :value="p.id">
-          {{ p.name }}
+          {{ pipelineLabel(p) }}
         </option>
       </select>
-      <select v-if="tasks && !scope" v-model="f.queue" aria-label="Task queue">
+      <select
+        v-if="tasks && !scope"
+        v-model="f.queue"
+        :aria-label="tr('Task queue')"
+      >
         <option
           v-for="s in [
             'Open',
@@ -365,17 +398,20 @@ if (ui.activeFilter?.kind === k) {
             'Cancelled',
             'All',
           ]"
+          :value="s"
         >
-          {{ s }}
+          {{ tr(s) }}
         </option>
       </select>
       <select
         v-if="!deals || views.length"
-        aria-label="Saved views"
+        :aria-label="tr('Saved views')"
         v-model="pick"
         @change="applyView"
       >
-        <option value="">All {{ labels[k].toLowerCase() }}</option>
+        <option value="">
+          {{ tr("All {kind}", { kind: tr(labels[k]).toLowerCase() }) }}
+        </option>
         <option v-for="v in views" :value="v.id">{{ v.spec.name }}</option>
       </select>
       <div class="grow"></div>
@@ -383,12 +419,16 @@ if (ui.activeFilter?.kind === k) {
         <I name="Search" :size="16" /><input
           type="search"
           v-model="f.q"
-          :placeholder="'Search ' + labels[k].toLowerCase()"
-          :aria-label="'Search ' + labels[k].toLowerCase()"
+          :placeholder="
+            tr('Search {kind}', { kind: tr(labels[k]).toLowerCase() })
+          "
+          :aria-label="
+            tr('Search {kind}', { kind: tr(labels[k]).toLowerCase() })
+          "
         />
       </div>
-      <select aria-label="Owner" v-model="f.owner">
-        <option value="">All owners</option>
+      <select :aria-label="tr('Owner')" v-model="f.owner">
+        <option value="">{{ tr("All owners") }}</option>
         <option v-for="m in members" :value="m.id">{{ m.name }}</option>
       </select>
       <button
@@ -397,9 +437,8 @@ if (ui.activeFilter?.kind === k) {
         }"
         @click="panel('filter')"
       >
-        <I name="ListFilter" />Filters<span v-if="f.rules.length">{{
-          f.rules.length
-        }}</span>
+        <I name="ListFilter" />{{ tr("Filters")
+        }}<span v-if="f.rules.length">{{ f.rules.length }}</span>
       </button>
     </div>
     <div
@@ -414,24 +453,25 @@ if (ui.activeFilter?.kind === k) {
         checked.length
       "
     >
-      <strong v-if="scope">Dashboard selection</strong
-      ><span v-if="f.archive">Archived records</span
+      <strong v-if="scope">{{ tr("Dashboard selection") }}</strong><span
+        v-if="f.archive"
+        >{{ tr("Archived records") }}</span
       ><span v-if="f.from || f.to">{{ f.from }} – {{ f.to }}</span
       >{{ f.team
       }}<span v-for="rule in f.rules"
-        >{{ label(rule.key) }} {{ rule.op }} {{ rule.value }}</span
+        >{{ label(rule.key) }} {{ tr(rule.op) }} {{ rule.value }}</span
       >
       <template v-if="checked.length"
-        ><strong>{{ checked.length }} selected</strong
+        ><strong>{{ tr("{count} selected", { count: checked.length }) }}</strong
         ><button
           @click="
             to = '';
             panel('assign');
           "
         >
-          Assign owner
+          {{ tr("Assign owner") }}
         </button></template
-      ><button class="quiet" @click="reset">Clear</button>
+      ><button class="quiet" @click="reset">{{ tr("Clear") }}</button>
     </div>
     <div class="board" v-if="onBoard">
       <section
@@ -446,11 +486,13 @@ if (ui.activeFilter?.kind === k) {
         <div class="lanehead">
           <div class="row">
             <i class="dot"></i
-            ><strong class="grow truncate">{{ col.name }}</strong
+            ><strong class="grow truncate">{{ pipelineLabel(col) }}</strong
             ><span class="badge">{{ col.rows.length }}</span
             ><button
               class="icon"
-              :aria-label="'Add deal to ' + col.name"
+              :aria-label="
+                tr('Add deal to {stage}', { stage: pipelineLabel(col) })
+              "
               @click="create('deal', { stage: col.id })"
             >
               <I name="Plus" :size="16" />
@@ -481,9 +523,13 @@ if (ui.activeFilter?.kind === k) {
               company
               :size="23"
             /><span class="truncate grow">{{
-              company(r)?.body.name || "Independent"
+              company(r)?.body.name || tr("Independent")
             }}</span
-            ><button class="icon" aria-label="Edit deal" @click.stop="edit(r)">
+            ><button
+              class="icon"
+              :aria-label="tr('Edit deal')"
+              @click.stop="edit(r)"
+            >
               <I name="Ellipsis" />
             </button>
           </div>
@@ -502,7 +548,7 @@ if (ui.activeFilter?.kind === k) {
             >
             <div class="move" @click.stop>
               <I name="ChevronsUpDown" :size="14" /><select
-                :aria-label="'Move ' + r.body.name"
+                :aria-label="tr('Move {name}', { name: r.body.name })"
                 :value="r.body.stage"
                 @change="
                   (e) => {
@@ -511,7 +557,9 @@ if (ui.activeFilter?.kind === k) {
                   }
                 "
               >
-                <option v-for="s in columns" :value="s.id">{{ s.name }}</option>
+                <option v-for="s in columns" :value="s.id">
+                  {{ pipelineLabel(s) }}
+                </option>
               </select>
             </div>
           </div>
@@ -528,24 +576,30 @@ if (ui.activeFilter?.kind === k) {
                 taskMap.get(r.id).body.name
               }}</span></template
             ><template v-else
-              ><I name="Clock3" :size="14" />No next task</template
+              ><I name="Clock3" :size="14" />{{ tr("No next task") }}</template
             >
           </div>
         </article>
         <button v-if="col.rows.length > take" @click="take += 20" class="quiet">
-          Load more
+          {{ tr("Load more") }}
         </button>
         <button class="laneadd" @click="create('deal', { stage: col.id })">
-          <I name="Plus" :size="15" />Add deal
+          <I name="Plus" :size="15" />{{ tr("Add deal") }}
         </button>
       </section>
     </div>
     <template v-else>
       <div v-if="!filtered.length" class="empty sheet">
         <I name="FolderOpen" :size="32" />
-        <h3>No {{ labels[k].toLowerCase() }} here yet</h3>
-        <button @click="reset">Reset filters</button
-        ><button class="primary" @click="create(k)">Add {{ k }}</button>
+        <h3>
+          {{ tr("No {kind} here yet", { kind: tr(labels[k]).toLowerCase() }) }}
+        </h3>
+        <button @click="reset">{{ tr("Reset filters") }}</button><button
+          class="primary"
+          @click="create(k)"
+        >
+          {{ tr("Add {kind}", { kind: tr(k) }) }}
+        </button>
       </div>
       <div v-else class="tablewrap">
         <table>
@@ -554,7 +608,7 @@ if (ui.activeFilter?.kind === k) {
               <th v-if="admin && !tasks && !f.archive">
                 <input
                   type="checkbox"
-                  aria-label="Select visible"
+                  :aria-label="tr('Select visible')"
                   :checked="!!allSelected"
                   @change="checked = allSelected ? [] : shown.map((x) => x.id)"
                 />
@@ -579,7 +633,7 @@ if (ui.activeFilter?.kind === k) {
                   type="checkbox"
                   v-model="checked"
                   :value="r.id"
-                  :aria-label="'Select ' + r.body.name"
+                  :aria-label="tr('Select {name}', { name: r.body.name })"
                 />
               </td>
               <td>
@@ -588,7 +642,7 @@ if (ui.activeFilter?.kind === k) {
                     type="checkbox"
                     v-if="tasks && !r.archived"
                     :checked="r.body.status === 'Done'"
-                    aria-label="Complete task"
+                    :aria-label="tr('Complete task')"
                     @click.stop="done(r)"
                   /><Avatar
                     v-if="!tasks"
@@ -618,7 +672,7 @@ if (ui.activeFilter?.kind === k) {
                   class="icon"
                   v-if="!r.archived"
                   @click.stop="edit(r)"
-                  :aria-label="'Edit ' + r.body.name"
+                  :aria-label="tr('Edit {name}', { name: r.body.name })"
                 >
                   <I name="Edit3" :size="15" />
                 </button>
@@ -628,17 +682,24 @@ if (ui.activeFilter?.kind === k) {
         </table>
       </div>
       <button v-if="filtered.length > limit" @click="limit += 50">
-        Show more
+        {{ tr("Show more") }}
       </button>
     </template>
-    <Dialog v-if="ui.panel === 'assign'" title="Change owner" @close="panel('')"
+    <Dialog
+      v-if="ui.panel === 'assign'"
+      :title="tr('Change owner')"
+      @close="panel('')"
       ><div class="stack">
         <p>
-          Reassign {{ checked.length }} selected records. You may lose access to
-          these records.
+          {{
+            tr(
+              "Reassign {count} selected records. You may lose access to these records.",
+              { count: checked.length },
+            )
+          }}
         </p>
-        <select aria-label="New owner" v-model="to">
-          <option disabled value="">Select owner</option>
+        <select :aria-label="tr('New owner')" v-model="to">
+          <option disabled value="">{{ tr("Select owner") }}</option>
           <option v-for="m in members.filter((x) => x.active)" :value="m.id">
             {{ m.name }}
           </option>
@@ -652,62 +713,69 @@ if (ui.activeFilter?.kind === k) {
             })
           "
         >
-          Confirm assignment
+          {{ tr("Confirm assignment") }}
         </button>
-        <p class="error" v-if="ui.error">{{ ui.error }}</p>
+        <p class="error" v-if="ui.error">{{ message(ui.error) }}</p>
       </div></Dialog
     >
     <Dialog
       v-if="ui.panel === 'filter'"
-      title="Filters and views"
+      :title="tr('Filters and views')"
       @close="panel('')"
       wide
     >
       <div class="stack">
         <div class="row">
           <label class="grow"
-            >Team<select v-model="f.team">
-              <option value="">All teams</option>
+            >{{ tr("Team")
+            }}<select v-model="f.team">
+              <option value="">{{ tr("All teams") }}</option>
               <option v-for="t in new Set(members.map((m) => m.team))">
                 {{ t }}
               </option>
             </select></label
           >
           <label class="row"
-            ><input type="checkbox" v-model="f.archive" />Archived only</label
+            ><input type="checkbox" v-model="f.archive" />{{
+              tr("Archived only")
+            }}</label
           >
         </div>
         <div class="row">
           <label class="grow"
-            >{{ deals ? "Closing" : tasks ? "Due" : "Updated" }} from<input
-              type="date"
-              v-model="f.from" /></label
+            >{{
+              tr(deals ? "Closing from" : tasks ? "Due from" : "Updated from")
+            }}<input type="date" v-model="f.from" /></label
           ><label class="grow"
-            >Through<input type="date" v-model="f.to"
+            >{{ tr("Through") }}<input type="date" v-model="f.to"
           /></label>
         </div>
         <label
-          >Match<select v-model="f.group">
-            <option value="all">All conditions</option>
-            <option value="any">Any condition</option>
+          >{{ tr("Match")
+          }}<select v-model="f.group">
+            <option value="all">{{ tr("All conditions") }}</option>
+            <option value="any">{{ tr("Any condition") }}</option>
           </select></label
         >
         <div class="row" v-for="(rule, i) in f.rules">
-          <select aria-label="Property" v-model="rule.key">
+          <select :aria-label="tr('Property')" v-model="rule.key">
             <option v-for="h in ['name', ...options]" :value="h">
               {{ label(h) }}
             </option></select
-          ><select aria-label="Operator" v-model="rule.op">
-            <option v-for="op in ['contains', 'is', 'empty', 'above', 'below']">
-              {{ op }}
+          ><select :aria-label="tr('Operator')" v-model="rule.op">
+            <option
+              v-for="op in ['contains', 'is', 'empty', 'above', 'below']"
+              :value="op"
+            >
+              {{ tr(op) }}
             </option></select
           ><input
             v-if="rule.op !== 'empty'"
-            placeholder="Value"
+            :placeholder="tr('Value')"
             v-model="rule.value"
           /><button
             class="icon"
-            aria-label="Remove condition"
+            :aria-label="tr('Remove condition')"
             @click="f.rules.splice(i, 1)"
           >
             <I name="X" />
@@ -716,9 +784,9 @@ if (ui.activeFilter?.kind === k) {
         <button
           @click="f.rules.push({ key: 'name', op: 'contains', value: '' })"
         >
-          <I name="Plus" />Add condition
+          <I name="Plus" />{{ tr("Add condition") }}
         </button>
-        <strong>List columns</strong>
+        <strong>{{ tr("List columns") }}</strong>
         <div class="row wrap">
           <label class="row" v-for="key in options"
             ><input type="checkbox" v-model="f.cols" :value="key" />{{
@@ -728,21 +796,21 @@ if (ui.activeFilter?.kind === k) {
         </div>
         <div class="row">
           <label class="grow"
-            >Save as a new view<input
-              v-model="f.name"
-              placeholder="View name" /></label
+            >{{ tr("Save as a new view")
+            }}<input v-model="f.name" :placeholder="tr('View name')" /></label
           ><label class="row"
-            ><input type="checkbox" v-model="f.shared" />Share with team</label
+            ><input type="checkbox" v-model="f.shared" />{{
+              tr("Share with team")
+            }}</label
           >
         </div>
-        <div class="error" v-if="ui.error">{{ ui.error }}</div>
+        <div class="error" v-if="ui.error">{{ message(ui.error) }}</div>
         <footer>
-          <button class="quiet" @click="reset">Reset</button
-          ><button
+          <button class="quiet" @click="reset">{{ tr("Reset") }}</button><button
             v-if="views.some((v) => v.id === pick && v.person === me.id)"
             @click="save('view', { id: pick }, 'Deleted view').then(reset)"
           >
-            Delete view</button
+            {{ tr("Delete view") }}</button
           ><button
             :disabled="!f.name"
             @click="
@@ -753,9 +821,9 @@ if (ui.activeFilter?.kind === k) {
               )
             "
           >
-            Save view</button
+            {{ tr("Save view") }}</button
           ><button class="primary" @click="panel('')">
-            Show {{ filtered.length }}
+            {{ tr("Show {count}", { count: filtered.length }) }}
           </button>
         </footer>
       </div></Dialog

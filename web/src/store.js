@@ -1,3 +1,4 @@
+import { tr, locale, language } from "./i18n.js";
 import { reactive, computed, shallowRef, ref } from "vue";
 export const db = shallowRef(null),
   me = computed(() => db.value?.me || {}),
@@ -13,7 +14,6 @@ export const ui = reactive({
   error: "",
   pending: 0,
   side: false,
-  lang: localStorage.getItem("locale") || "en-US",
   pipe: "",
   bubble: "",
   focus: null,
@@ -44,7 +44,7 @@ export const active = computed(() => rows.value.filter((r) => !r.archived));
 export const index = computed(() => new Map(rows.value.map((r) => [r.id, r])));
 export const get = (id) => index.value.get(id);
 export const member = (id) =>
-  members.value.find((m) => m.id === id) || { name: "Former teammate" };
+  members.value.find((m) => m.id === id) || { name: tr("Former teammate") };
 export const selected = computed(() => get(ui.id));
 export const list = (kind) => active.value.filter((r) => r.kind === kind);
 export const related = (r, kind) =>
@@ -91,7 +91,7 @@ export const unit = computed(() =>
   ["VND", "JPY"].includes(config.value.currency) ? 1 : 100,
 );
 export function money(value) {
-  return new Intl.NumberFormat(ui.lang, {
+  return new Intl.NumberFormat(locale.value, {
     style: "currency",
     currency: config.value.currency || "USD",
     minimumFractionDigits: 0,
@@ -107,7 +107,7 @@ export const day = (s = new Date()) =>
   }).format(new Date(s));
 export const date = (s, time = false) =>
   s
-    ? new Intl.DateTimeFormat(ui.lang, {
+    ? new Intl.DateTimeFormat(locale.value, {
         month: "short",
         day: "numeric",
         ...(time ? { hour: "numeric", minute: "2-digit" } : {}),
@@ -155,7 +155,6 @@ export function route() {
   ui.panel = "";
   ui.editing = null;
   ui.error = "";
-  document.title = labels[ui.page] + " · Open CRM";
 }
 export function go(page, id = "") {
   const hash = "#" + page + (id ? "/" + id : "");
@@ -210,7 +209,11 @@ let generation = 0;
 export async function api(action, payload = {}) {
   const r = await fetch("/api/" + action, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Open-CRM": "1" },
+    headers: {
+      "Accept-Language": language.value,
+      "Content-Type": "application/json",
+      "X-Open-CRM": "1",
+    },
     body: JSON.stringify(payload),
   });
   if (r.status === 401 && action !== "login") {

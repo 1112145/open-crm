@@ -1,4 +1,5 @@
 <script setup>
+import { tr, pipelineLabel, locale } from "./i18n";
 import { ref, computed } from "vue";
 import {
   ui,
@@ -57,7 +58,10 @@ const stats = computed(() => {
     [
       "Win rate",
       closed.length
-        ? Math.round((1000 * won.length) / closed.length) / 10 + "%"
+        ? new Intl.NumberFormat(locale.value, {
+            style: "percent",
+            maximumFractionDigits: 1,
+          }).format(won.length / closed.length)
         : "—",
       "Target",
       closed,
@@ -71,7 +75,8 @@ const bars = computed(() =>
     .flatMap((p) =>
       p.stages.map((s) => ({
         name:
-          (config.value.pipelines.length > 1 ? p.name + " · " : "") + s.name,
+          (config.value.pipelines.length > 1 ? pipelineLabel(p) + " · " : "") +
+          pipelineLabel(s),
         rows: deals.value.filter(
           (r) => r.body.stage === s.id && r.body.pipeline === p.id,
         ),
@@ -85,27 +90,29 @@ function drill(items, kind = "deal") {
 </script>
 <template>
   <div class="pagehead">
-    <h1>Dashboard</h1>
+    <h1>{{ tr("Dashboard") }}</h1>
     <button @click="owner = pipeline = team = from = to = ''">
-      Reset filters
+      {{ tr("Reset filters") }}
     </button>
   </div>
-  <div class="toolbar wrap">
-    <select v-model="pipeline" aria-label="Pipeline">
-      <option value="">All pipelines</option>
-      <option v-for="p in config.pipelines" :value="p.id">{{ p.name }}</option>
+  <div class="toolbar wrap report-filters">
+    <select v-model="pipeline" :aria-label="tr('Pipeline')">
+      <option value="">{{ tr("All pipelines") }}</option>
+      <option v-for="p in config.pipelines" :value="p.id">
+        {{ pipelineLabel(p) }}
+      </option>
     </select>
-    <select aria-label="Team" v-model="team">
-      <option value="">All teams</option>
+    <select :aria-label="tr('Team')" v-model="team">
+      <option value="">{{ tr("All teams") }}</option>
       <option v-for="t in new Set(members.map((m) => m.team))">{{ t }}</option>
     </select>
-    <select v-model="owner" aria-label="Owner">
-      <option value="">All owners</option>
+    <select v-model="owner" :aria-label="tr('Owner')">
+      <option value="">{{ tr("All owners") }}</option>
       <option v-for="m in members" :value="m.id">{{ m.name }}</option></select
     ><span class="grow"></span
-    ><input type="date" aria-label="Start" v-model="from" />–<input
+    ><input type="date" :aria-label="tr('Start')" v-model="from" />–<input
       type="date"
-      aria-label="End"
+      :aria-label="tr('End')"
       v-model="to"
     />
   </div>
@@ -116,18 +123,18 @@ function drill(items, kind = "deal") {
       @click="drill(items, i === 3 ? 'task' : 'deal')"
     >
       <span class="row"
-        ><I :name="icon" />{{ name }}<span class="grow"></span
+        ><I :name="icon" />{{ tr(name) }}<span class="grow"></span
         ><I name="ArrowUpRight" /></span
       ><strong>{{ value }}</strong
       ><small
         >{{ items.length }}
-        {{ i === 3 ? "tasks" : i === 2 ? "closed deals" : "deals" }}</small
+        {{ tr(i === 3 ? "tasks" : i === 2 ? "closed deals" : "deals") }}</small
       >
     </button>
   </div>
   <div class="split">
     <div class="sheet stack">
-      <h2>Pipeline by stage</h2>
+      <h2>{{ tr("Pipeline by stage") }}</h2>
       <button v-for="(bar, i) in bars" class="bar" @click="drill(bar.rows)">
         <span class="row"
           ><span class="grow">{{ bar.name }} · {{ bar.rows.length }}</span
@@ -154,8 +161,8 @@ function drill(items, kind = "deal") {
       </button>
     </div>
     <div class="sheet stack">
-      <h2>Overdue follow-ups</h2>
-      <p class="empty" v-if="!tasks.length">No overdue work.</p>
+      <h2>{{ tr("Overdue follow-ups") }}</h2>
+      <p class="empty" v-if="!tasks.length">{{ tr("No overdue work.") }}</p>
       <button class="result" v-for="r in tasks.slice(0, 8)" @click="open(r)">
         <Avatar :name="member(r.owner).name" /><span class="grow">{{
           r.body.name
@@ -165,8 +172,10 @@ function drill(items, kind = "deal") {
     </div>
   </div>
   <p class="footnote">
-    Dates use expected close for open deals, actual close for wins and losses,
-    and due date for tasks. Win rate is wins divided by all closed deals.
-    Reopened deals return to open pipeline.
+    {{
+      tr(
+        "Dates use expected close for open deals, actual close for wins and losses, and due date for tasks. Win rate is wins divided by all closed deals. Reopened deals return to open pipeline.",
+      )
+    }}
   </p>
 </template>

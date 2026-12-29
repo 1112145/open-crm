@@ -1,4 +1,12 @@
 <script setup>
+import {
+  tr,
+  message,
+  format,
+  formats,
+  eventLabel,
+  pipelineLabel,
+} from "./i18n";
 import { computed, ref, watch } from "vue";
 import {
   ui,
@@ -15,8 +23,8 @@ import {
   date,
   rows,
 } from "./store";
-const windowLocal = (v) => localStorage.setItem("locale", v),
-  zones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+import LanguagePicker from "./LanguagePicker.vue";
+const zones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 const tabs = ["Account", "Team", "Pipelines", "Properties", "Workspace"];
 const tab = ref("Account"),
   cfg = ref(clone(config.value)),
@@ -58,7 +66,12 @@ function remove(p, s, i) {
     return;
   }
   if (
-    confirm("Remove " + s.name + " and move " + count + " deals when you save?")
+    confirm(
+      tr("Remove {stage} and move {count} deals when you save?", {
+        stage: pipelineLabel(s),
+        count,
+      }),
+    )
   )
     p.stages.splice(i, 1);
 }
@@ -104,6 +117,17 @@ async function changePass() {
     location.replace("/");
   });
 }
+function auditDetail(detail) {
+  return Object.entries(detail)
+    .map(([key, value]) => {
+      if (["lifecycle", "status", "role", "active", "outcome"].includes(key))
+        value = tr(String(value));
+      if (key === "stageName")
+        value = pipelineLabel({ id: detail.stage, name: value });
+      return tr(key) + " · " + value;
+    })
+    .join(", ");
+}
 async function load() {
   await perform(async () => {
     audit.value = await api("audit", filters.value);
@@ -113,7 +137,7 @@ if (ui.page === "audit") load();
 </script>
 <template>
   <div v-if="ui.page === 'audit'" class="stack">
-    <h1>Audit log</h1>
+    <h1>{{ tr("Audit log") }}</h1>
     <form
       class="row wrap"
       @submit.prevent="
@@ -122,38 +146,39 @@ if (ui.page === "audit") load();
       "
     >
       <label
-        >Actor<select v-model="filters.actor">
-          <option value="">All members</option>
+        >{{ tr("Actor")
+        }}<select v-model="filters.actor">
+          <option value="">{{ tr("All members") }}</option>
           <option v-for="m in members" :value="m.id">{{ m.name }}</option>
         </select></label
-      ><label>Record ID<input v-model="filters.id" /></label
-      ><label>From (UTC)<input type="date" v-model="filters.from" /></label
-      ><label>Before (UTC)<input type="date" v-model="filters.until" /></label
-      ><button class="primary">Filter</button>
+      ><label>{{ tr("Record ID") }}<input v-model="filters.id" /></label
+      ><label
+        >{{ tr("From (UTC)")
+        }}<input type="date" v-model="filters.from" /></label
+      ><label
+        >{{ tr("Before (UTC)")
+        }}<input type="date" v-model="filters.until" /></label
+      ><button class="primary">{{ tr("Filter") }}</button>
     </form>
     <div class="tablewrap">
       <table>
         <thead>
           <tr>
-            <th>When</th>
-            <th>Action</th>
-            <th>Actor</th>
-            <th>Target</th>
-            <th>Change</th>
+            <th>{{ tr("When") }}</th>
+            <th>{{ tr("Action") }}</th>
+            <th>{{ tr("Actor") }}</th>
+            <th>{{ tr("Target") }}</th>
+            <th>{{ tr("Change") }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="e in audit">
             <td>{{ date(e.at, true) }}</td>
-            <td>{{ e.action }}</td>
+            <td>{{ eventLabel(e.action) }}</td>
             <td>{{ member(e.actor).name }}</td>
             <td>{{ e.subject }}</td>
             <td>
-              {{
-                Object.entries(e.detail)
-                  .map(([k, v]) => k + " · " + v)
-                  .join(", ")
-              }}
+              {{ auditDetail(e.detail) }}
             </td>
           </tr>
         </tbody>
@@ -167,20 +192,19 @@ if (ui.page === "audit") load();
           load();
         "
       >
-        Previous</button
-      ><button
+        {{ tr("Previous") }}</button><button
         :disabled="audit.length < 200"
         @click="
           filters.offset += 200;
           load();
         "
       >
-        Next
+        {{ tr("Next") }}
       </button>
     </div>
   </div>
   <div v-else class="stack settings">
-    <h1>Settings</h1>
+    <h1>{{ tr("Settings") }}</h1>
     <div class="tabs">
       <button
         v-for="t in me.role === 'admin' ? tabs : ['Account']"
@@ -190,58 +214,61 @@ if (ui.page === "audit") load();
           ui.error = '';
         "
       >
-        {{ t }}
+        {{ tr(t) }}
       </button>
     </div>
     <template v-if="tab === 'Account'">
       <div class="sheet stack">
         <h2>{{ me.name }}</h2>
-        <p>{{ me.email }} · {{ me.role }} · {{ me.team }}</p>
-        <label
-          >Display format<select
-            v-model="ui.lang"
-            @change="windowLocal(ui.lang)"
-          >
-            <option v-for="l in ['en-US', 'en-GB', 'de-DE', 'fr-FR', 'ja-JP']">
+        <p>{{ me.email }} · {{ tr(me.role) }} · {{ me.team }}</p>
+        <LanguagePicker /><label
+          >{{ tr("Display format")
+          }}<select v-model="format">
+            <option value="">{{ tr("Match language") }}</option>
+            <option v-for="l in formats" :value="l">
               {{ l }}
             </option>
           </select></label
-        ><small>Workspace time zone · {{ config.zone }}</small>
+        ><small>{{ tr("Workspace time zone") }} · {{ config.zone }}</small>
       </div>
       <form class="sheet stack" @submit.prevent="changePass">
-        <h2>Change password</h2>
+        <h2>{{ tr("Change password") }}</h2>
         <label
-          >Current password<input
+          >{{ tr("Current password")
+          }}<input
             required
             type="password"
             autocomplete="current-password"
             v-model="pwd.current" /></label
         ><label
-          >New password<input
+          >{{ tr("New password")
+          }}<input
             required
             minlength="12"
             type="password"
             autocomplete="new-password"
             v-model="pwd.password"
         /></label>
-        <div><button>Save and sign out</button></div>
+        <div>
+          <button>{{ tr("Save and sign out") }}</button>
+        </div>
       </form>
     </template>
     <template v-else-if="tab === 'Team'">
       <div class="row">
-        <h2 class="grow">Members</h2>
+        <h2 class="grow">{{ tr("Members") }}</h2>
         <button class="primary" @click="dialog()">
-          <I name="UserPlus" />Invite member
+          <I name="UserPlus" />{{ tr("Invite member") }}
         </button>
       </div>
       <div class="tablewrap">
         <table>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Team</th>
-              <th>Role</th>
-              <th>Access</th>
+              <th>{{ tr("Name") }}</th>
+              <th>{{ tr("Team") }}</th>
+              <th>{{ tr("Role") }}</th>
+              <th>{{ tr("Access") }}</th>
               <th></th>
             </tr>
           </thead>
@@ -251,9 +278,11 @@ if (ui.page === "audit") load();
                 {{ m.name }}<small>{{ m.email }}</small>
               </td>
               <td>{{ m.team }}</td>
-              <td>{{ m.role }}</td>
+              <td>{{ tr(m.role) }}</td>
               <td>
-                {{ !m.active ? "Disabled" : m.pending ? "Pending" : "Active" }}
+                {{
+                  tr(!m.active ? "Disabled" : m.pending ? "Pending" : "Active")
+                }}
               </td>
               <td>
                 <div class="row">
@@ -261,13 +290,13 @@ if (ui.page === "audit") load();
                     v-if="m.pending && m.active"
                     @click="updateMember('invite', m)"
                   >
-                    New link</button
-                  ><button @click="dialog(m)">Edit</button
+                    {{ tr("New link") }}</button><button @click="dialog(m)">
+                    {{ tr("Edit") }}</button
                   ><button
                     v-if="m.id !== me.id"
                     @click="updateMember('revoke', m)"
                   >
-                    Revoke links & sessions
+                    {{ tr("Revoke links & sessions") }}
                   </button>
                 </div>
               </td>
@@ -279,7 +308,8 @@ if (ui.page === "audit") load();
     <form class="stack" v-else @submit.prevent="apply">
       <div v-if="tab === 'Workspace'" class="sheet stack">
         <label
-          >Currency<select v-model="cfg.currency">
+          >{{ tr("Currency")
+          }}<select v-model="cfg.currency">
             <option
               v-for="c in [
                 'USD',
@@ -297,22 +327,25 @@ if (ui.page === "audit") load();
             </option>
           </select></label
         >
-        <small>Currency locks after the first deal.</small
-        ><label
-          >Workspace time zone<input v-model="cfg.zone" list="zones" /></label
+        <small>{{ tr("Currency locks after the first deal.") }}</small><label
+          >{{ tr("Workspace time zone")
+          }}<input v-model="cfg.zone" list="zones" /></label
         ><datalist id="zones">
           <option v-for="z in zones">{{ z }}</option>
         </datalist>
       </div>
       <template v-if="tab === 'Pipelines'">
         <div v-for="p in cfg.pipelines" class="sheet stack">
-          <label>Pipeline name<input required v-model="p.name" /></label>
+          <label
+            >{{ tr("Pipeline name") }}<input required v-model="p.name"
+          /></label>
           <div v-for="(s, i) in p.stages" :key="s.id" class="box stack">
             <div class="row wrap">
               <label class="grow"
-                >Stage<input required v-model="s.name" /></label
+                >{{ tr("Stage") }}<input required v-model="s.name" /></label
               ><label
-                >Outcome<select
+                >{{ tr("Outcome")
+                }}<select
                   v-model="s.status"
                   :disabled="
                     config.pipelines.some((x) =>
@@ -320,12 +353,13 @@ if (ui.page === "audit") load();
                     )
                   "
                 >
-                  <option>open</option>
-                  <option>won</option>
-                  <option>lost</option>
+                  <option value="open">{{ tr("open") }}</option>
+                  <option value="won">{{ tr("won") }}</option>
+                  <option value="lost">{{ tr("lost") }}</option>
                 </select></label
               ><label
-                >Probability (%)<input
+                >{{ tr("Probability (%)")
+                }}<input
                   type="number"
                   min="0"
                   max="100"
@@ -335,25 +369,24 @@ if (ui.page === "audit") load();
               <button
                 type="button"
                 class="icon"
-                aria-label="Move up"
+                :aria-label="tr('Move up')"
                 @click="shift(p.stages, i, -1)"
               >
                 <I name="ArrowUp" /></button
               ><button
                 type="button"
                 class="icon"
-                aria-label="Move down"
+                :aria-label="tr('Move down')"
                 @click="shift(p.stages, i, 1)"
               >
                 <I name="ArrowDown" />
               </button>
             </div>
             <div class="row wrap">
-              <small>Required</small
-              ><label
+              <small>{{ tr("Required") }}</small><label
                 v-for="f in [
-                  { name: 'Close date', id: 'close' },
-                  { name: 'Next step', id: 'next' },
+                  { name: tr('Close date'), id: 'close' },
+                  { name: tr('Next step'), id: 'next' },
                   ...cfg.fields.filter((x) => x.kind === 'deal' && !x.archived),
                 ]"
                 class="row"
@@ -363,23 +396,26 @@ if (ui.page === "audit") load();
               >
             </div>
             <div class="row wrap">
-              <small>{{ affected(p, s) }} deals</small
-              ><select
+              <small>{{
+                tr("{count} deals", { count: affected(p, s) })
+              }}</small><select
                 v-if="affected(p, s)"
                 v-model="move[p.id + ':' + s.id]"
-                aria-label="Destination"
+                :aria-label="tr('Destination')"
               >
-                <option :value="undefined">Move deals on removal…</option>
+                <option :value="undefined">
+                  {{ tr("Move deals on removal…") }}
+                </option>
                 <option
                   v-for="d in p.stages.filter(
                     (x) => x.id !== s.id && x.status === s.status,
                   )"
                   :value="d.id"
                 >
-                  {{ d.name }}
+                  {{ pipelineLabel(d) }}
                 </option></select
               ><button type="button" @click="remove(p, s, i)">
-                Remove stage
+                {{ tr("Remove stage") }}
               </button>
             </div>
           </div>
@@ -395,52 +431,58 @@ if (ui.page === "audit") load();
               })
             "
           >
-            Add stage
+            {{ tr("Add stage") }}
           </button>
         </div>
-        <button type="button" @click="addPipe">Add pipeline</button>
+        <button type="button" @click="addPipe">{{ tr("Add pipeline") }}</button>
       </template>
       <template v-if="tab === 'Properties'">
         <div class="sheet stack" v-for="(f, i) in cfg.fields" :key="f.id">
           <div class="row wrap">
             <label
-              >Object<select
+              >{{ tr("Object")
+              }}<select
                 v-model="f.kind"
                 :disabled="config.fields.some((x) => x.id === f.id)"
               >
-                <option>contact</option>
-                <option>company</option>
-                <option>deal</option>
+                <option value="contact">{{ tr("contact") }}</option>
+                <option value="company">{{ tr("company") }}</option>
+                <option value="deal">{{ tr("deal") }}</option>
               </select></label
             >
-            <label>Name<input required v-model="f.name" /></label
-            ><label>Group<input v-model="f.group" /></label
+            <label>{{ tr("Name") }}<input required v-model="f.name" /></label
+            ><label>{{ tr("Group") }}<input v-model="f.group" /></label
             ><label
-              >Type<select
+              >{{ tr("Type")
+              }}<select
                 v-model="f.type"
                 :disabled="config.fields.some((x) => x.id === f.id)"
               >
                 <option
                   v-for="t in ['text', 'date', 'select', 'boolean', 'number']"
+                  :value="t"
                 >
-                  {{ t }}
+                  {{ tr(t) }}
                 </option>
               </select></label
             >
             <button
               type="button"
-              aria-label="Move up"
+              :aria-label="tr('Move up')"
               @click="shift(cfg.fields, i, -1)"
             >
               <I name="ArrowUp" />
             </button>
           </div>
           <label v-if="f.type === 'select'"
-            >Options (comma separated)<input v-model="f.options" required
+            >{{ tr("Options (comma separated)")
+            }}<input v-model="f.options" required
           /></label>
           <label class="row"
-            ><input type="checkbox" v-model="f.archived" />Archived ·
-            {{ f.id }}</label
+            ><input type="checkbox" v-model="f.archived" />{{
+              tr("Archived")
+            }}
+            · {{ f.id }}</label
           >
         </div>
         <button
@@ -454,51 +496,59 @@ if (ui.page === "audit") load();
             })
           "
         >
-          <I name="Plus" />Add property
+          <I name="Plus" />{{ tr("Add property") }}
         </button>
       </template>
-      <button class="primary">Save settings</button>
+      <button class="primary">{{ tr("Save settings") }}</button>
     </form>
   </div>
   <Dialog
     v-if="ui.panel === 'member'"
-    :title="target.id ? 'Edit member' : 'Invite member'"
+    :title="tr(target.id ? 'Edit member' : 'Invite member')"
     @close="panel('')"
   >
     <form
       class="stack"
       @submit.prevent="updateMember(target.id ? 'member' : 'invite', target)"
     >
-      <label>Name<input required v-model="target.name" /></label
+      <label>{{ tr("Name") }}<input required v-model="target.name" /></label
       ><label
-        >Email<input
+        >{{ tr("Email")
+        }}<input
           type="email"
           required
           v-model="target.email"
           :disabled="!!target.id" /></label
-      ><label>Team<input required v-model="target.team" /></label
+      ><label>{{ tr("Team") }}<input required v-model="target.team" /></label
       ><label
-        >Role<select v-model="target.role">
-          <option>admin</option>
-          <option>manager</option>
-          <option>rep</option>
+        >{{ tr("Role")
+        }}<select v-model="target.role">
+          <option value="admin">{{ tr("admin") }}</option>
+          <option value="manager">{{ tr("manager") }}</option>
+          <option value="rep">{{ tr("rep") }}</option>
         </select></label
       ><label class="row" v-if="target.id"
-        ><input type="checkbox" v-model="target.active" />Enabled</label
+        ><input type="checkbox" v-model="target.active" />{{
+          tr("Enabled")
+        }}</label
       >
-      <p v-if="ui.error" class="error">{{ ui.error }}</p>
+      <p v-if="ui.error" class="error">{{ message(ui.error) }}</p>
       <button class="primary">
-        {{ target.id ? "Save member" : "Create invitation" }}
+        {{ tr(target.id ? "Save member" : "Create invitation") }}
       </button>
     </form>
   </Dialog>
   <Dialog
     v-if="ui.panel === 'link'"
-    title="One-time invitation"
+    :title="tr('One-time invitation')"
     @close="panel('')"
     ><div class="stack">
       <p>
-        Share this link privately. It expires in one hour. The workspace ID is
+        {{
+          tr(
+            "Share this link privately. It expires in one hour. The workspace ID is",
+          )
+        }}
         <strong>{{ me.w }}</strong>.
       </p>
       <input readonly :value="invite" @focus="$event.target.select()" /></div

@@ -1,4 +1,5 @@
 <script setup>
+import { tr } from "./i18n";
 import { ref, onMounted, onBeforeUnmount } from "vue";
 const emit = defineEmits(["close"]);
 defineProps({ title: String, wide: Boolean, drawer: Boolean });
@@ -30,7 +31,7 @@ onBeforeUnmount(() => el.value.close());
       <button
         type="button"
         class="icon"
-        aria-label="Close"
+        :aria-label="tr('Close')"
         @click="emit('close')"
       >
         <I name="X" />

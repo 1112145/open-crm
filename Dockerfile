@@ -10,6 +10,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go schema.sql ./
+COPY web/src/locales/vi.json web/src/locales/vi.json
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /open-crm .
 
 FROM alpine:3.24

@@ -1,5 +1,7 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { tr, message, language } from "./i18n";
+import LanguagePicker from "./LanguagePicker.vue";
+import { watchEffect, ref, computed, onMounted, onUnmounted } from "vue";
 import {
   db,
   ui,
@@ -28,6 +30,10 @@ import Details from "./Details.vue";
 import Insights from "./Insights.vue";
 import Settings from "./Settings.vue";
 import DataTools from "./DataTools.vue";
+watchEffect(() => {
+  document.documentElement.lang = language.value;
+  document.title = db.value ? tr(labels[ui.page]) + " · Open CRM" : "Open CRM";
+});
 const loading = ref(true),
   mode = ref("login"),
   notice = ref(""),
@@ -131,76 +137,84 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <div v-if="loading" class="center">Opening your workspace…</div>
+  <div v-if="loading" class="center">{{ tr("Opening your workspace…") }}</div>
   <main v-else-if="!db" class="auth center">
     <form class="login stack" @submit.prevent="enter">
-      <div class="logo"><img src="/assets/mark.svg" />Open CRM</div>
+      <div class="logo">
+        <img src="/assets/mark.svg" alt="" />Open CRM<LanguagePicker compact />
+      </div>
       <h1>
         {{
-          {
-            login: "Welcome back",
-            setup: "Create your workspace",
-            reset: "Reset your password",
-            redeem: "Choose a password",
-          }[mode]
+          tr(
+            {
+              login: "Welcome back",
+              setup: "Create your workspace",
+              reset: "Reset your password",
+              redeem: "Choose a password",
+            }[mode],
+          )
         }}
       </h1>
       <p class="sub">
         {{
-          notice ||
-          {
-            login: "Sign in to manage your sales pipeline.",
-            setup: "Use the setup key from your server.",
-            reset: "We’ll send a link to your account email.",
-            redeem: "Access links are valid for one hour.",
-          }[mode]
+          tr(
+            notice ||
+              {
+                login: "Sign in to manage your sales pipeline.",
+                setup: "Use the setup key from your server.",
+                reset: "We’ll send a link to your account email.",
+                redeem: "Access links are valid for one hour.",
+              }[mode],
+          )
         }}
       </p>
       <template v-if="mode === 'setup'"
         ><label
-          >Setup key<input
-            required
-            type="password"
-            v-model="creds.key" /></label
+          >{{ tr("Setup key")
+          }}<input required type="password" v-model="creds.key" /></label
         ><label
-          >Workspace name<input
-            required
-            v-model="creds.company"
-            placeholder="Acme" /></label
-        ><label>Your name<input required v-model="creds.name" /></label
+          >{{ tr("Workspace name")
+          }}<input required v-model="creds.company" placeholder="Acme" /></label
+        ><label
+          >{{ tr("Your name") }}<input required v-model="creds.name" /></label
       ></template>
       <template v-if="mode !== 'redeem'"
         ><label
-          >Workspace ID<input required v-model.trim="creds.workspace" /></label
+          >{{ tr("Workspace ID")
+          }}<input required v-model.trim="creds.workspace" /></label
         ><label
-          >Email<input
+          >{{ tr("Email")
+          }}<input
             type="email"
             autocomplete="username"
             required
             v-model="creds.email" /></label
       ></template>
       <label v-if="mode !== 'reset'"
-        >Password<input
+        >{{ tr("Password")
+        }}<input
           type="password"
           required
           minlength="12"
           :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
           v-model="creds.password"
-          placeholder="At least 12 characters"
+          :placeholder="tr('At least 12 characters')"
       /></label>
       <label v-if="mode === 'setup'" class="row"
-        ><input type="checkbox" v-model="creds.demo" /> Include sample customer
-        data</label
+        ><input type="checkbox" v-model="creds.demo" />
+        {{ tr("Include sample customer data") }}</label
       >
-      <p class="error" v-if="ui.error">{{ ui.error }}</p>
+      <p class="error" v-if="ui.error">{{ message(ui.error) }}</p>
       <button class="primary" :disabled="!!ui.pending">
         {{
-          {
-            login: "Sign in",
-            setup: "Create workspace",
-            reset: "Send reset link",
-            redeem: "Save password",
-          }[mode]
+          tr(
+            {
+              login: "Sign in",
+              setup: "Create workspace",
+              reset: "Send reset link",
+              redeem: "Save password",
+            }[mode],
+          )
         }}<I name="ArrowRight" />
       </button>
       <button
@@ -212,7 +226,7 @@ onUnmounted(() => {
           ui.error = notice = '';
         "
       >
-        {{ mode === "login" ? "Forgot password?" : "Back to sign in" }}
+        {{ tr(mode === "login" ? "Forgot password?" : "Back to sign in") }}
       </button>
     </form>
   </main>
@@ -229,14 +243,14 @@ onUnmounted(() => {
         ><I name="ChevronsUpDown" :size="15" />
       </button>
       <nav v-for="[group, entries] in nav" :key="group">
-        <small>{{ group }}</small>
+        <small>{{ tr(group) }}</small>
         <a
           v-for="[key, icon] in entries"
           :key="key"
           :href="'#' + key"
           :class="{ active: ui.page === key }"
           @click="ui.side = false"
-          ><I :name="icon" :size="18" />{{ labels[key]
+          ><I :name="icon" :size="18" />{{ tr(labels[key])
           }}<b v-if="count(key)">{{ count(key) }}</b></a
         >
       </nav>
@@ -244,18 +258,24 @@ onUnmounted(() => {
         <Avatar :name="me.name" :size="34" /><span class="grow truncate"
           >{{ me.name
           }}<small>{{
-            me.role === "admin"
-              ? "Administrator"
-              : me.role === "manager"
-                ? "Manager"
-                : "Sales rep"
+            tr(
+              me.role === "admin"
+                ? "Administrator"
+                : me.role === "manager"
+                  ? "Manager"
+                  : "Sales rep",
+            )
           }}</small></span
         ><I name="MoreHorizontal" />
       </button>
     </aside>
     <main class="main">
       <div class="topbar">
-        <button class="icon mobile" aria-label="Menu" @click="ui.side = true">
+        <button
+          class="icon mobile"
+          :aria-label="tr('Menu')"
+          @click="ui.side = true"
+        >
           <I name="Menu" />
         </button>
         <button
@@ -265,20 +285,24 @@ onUnmounted(() => {
             panel('search');
           "
         >
-          <I name="Search" />Search records… <kbd>⌘ K</kbd>
+          <I name="Search" /><span class="truncate">{{
+            tr("Search records…")
+          }}</span>
+          <kbd>⌘ K</kbd>
         </button>
         <div class="grow"></div>
+        <LanguagePicker compact />
         <button
           class="icon"
-          aria-label="Refresh records"
-          title="Refresh records"
+          :aria-label="tr('Refresh records')"
+          :title="tr('Refresh records')"
           @click="perform(refresh)"
         >
           <I name="RefreshCw" />
         </button>
         <button
           class="icon notify"
-          aria-label="Notifications"
+          :aria-label="tr('Notifications')"
           @click="panel('inbox')"
         >
           <I name="Bell" :size="19" /><b v-if="db.notifications.length" />
@@ -286,7 +310,7 @@ onUnmounted(() => {
         <span class="divider"></span>
         <button
           class="icon"
-          aria-label="Member account"
+          :aria-label="tr('Member account')"
           @click="panel('account')"
         >
           <Avatar :name="me.name" :size="32" />
@@ -294,7 +318,7 @@ onUnmounted(() => {
       </div>
       <div class="content">
         <div v-if="ui.error && !ui.panel" class="error row" role="alert">
-          {{ ui.error
+          {{ message(ui.error)
           }}<button class="icon" @click="ui.error = ''"><I name="X" /></button>
         </div>
         <Records
@@ -313,31 +337,35 @@ onUnmounted(() => {
     <Editor v-if="ui.panel === 'edit'" />
     <Dialog
       v-if="ui.panel === 'search'"
-      title="Search records"
+      :title="tr('Search records')"
       @close="panel('')"
     >
       <input
         type="search"
         autofocus
-        aria-label="Search records"
-        placeholder="Name, company, email or phone"
+        :aria-label="tr('Search records')"
+        :placeholder="tr('Name, company, email or phone')"
         v-model="ui.search"
         @keydown.enter="open(results[0])"
       />
-      <p v-if="!results.length" class="empty">No matching records.</p>
+      <p v-if="!results.length" class="empty">
+        {{ tr("No matching records.") }}
+      </p>
       <button class="result" v-for="r in results" :key="r.id" @click="open(r)">
         <Avatar :name="r.body.name" :company="r.kind === 'company'" /><span
           class="grow truncate"
           >{{ r.body.name }}</span
-        ><small>{{ r.kind }}</small>
+        ><small>{{ tr(r.kind) }}</small>
       </button>
     </Dialog>
     <Dialog
       v-if="ui.panel === 'inbox'"
-      title="Notifications"
+      :title="tr('Notifications')"
       @close="panel('')"
     >
-      <p class="empty" v-if="!db.notifications.length">You’re all caught up.</p>
+      <p class="empty" v-if="!db.notifications.length">
+        {{ tr("You’re all caught up.") }}
+      </p>
       <button
         class="result"
         v-for="n in db.notifications"
@@ -350,26 +378,26 @@ onUnmounted(() => {
         v-if="db.notifications.length"
         @click="save('read', {}, 'Notifications cleared')"
       >
-        Mark all read
+        {{ tr("Mark all read") }}
       </button></Dialog
     >
     <Dialog
       v-if="ui.panel === 'account'"
-      title="Your account"
+      :title="tr('Your account')"
       @close="panel('')"
       ><div class="stack">
         <strong>{{ me.name }}</strong>
         <p>{{ me.email }} · {{ me.workspace }} ({{ me.w }})</p>
         <button @click="go('settings')">
-          <I name="Settings" />Account settings
+          <I name="Settings" />{{ tr("Account settings") }}
         </button>
         <button @click="signout">
-          <I name="LogOut" />Sign out or switch workspace
+          <I name="LogOut" />{{ tr("Sign out or switch workspace") }}
         </button>
       </div></Dialog
     >
     <div class="toast" role="status" v-if="ui.message">
-      <I name="CircleCheck" />{{ ui.message }}
+      <I name="CircleCheck" />{{ message(ui.message) }}
     </div>
   </div>
 </template>

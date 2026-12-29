@@ -1,4 +1,5 @@
 <script setup>
+import { tr, message, locale } from "./i18n";
 import { ref, computed, onUnmounted } from "vue";
 import {
   db,
@@ -19,7 +20,7 @@ import {
   toast,
 } from "./store";
 import Papa from "papaparse";
-const dateLabel = (v) => new Date(v).toLocaleString();
+const dateLabel = (v) => new Date(v).toLocaleString(locale.value);
 const kind = ref(ui.focus || "contact"),
   raw = ref([]),
   headers = ref([]),
@@ -43,10 +44,12 @@ function val(o, k) {
     ? get(o.body.primary)?.body.name
     : k.startsWith("custom.")
       ? o.body.custom[k.slice(7)]
-      : o.body[k];
+      : k === "lifecycle"
+        ? tr(o.body[k])
+        : o.body[k];
 }
 function label(k) {
-  return fields(kind.value).find((v) => "custom." + v.id === k)?.name || k;
+  return fields(kind.value).find((v) => "custom." + v.id === k)?.name || tr(k);
 }
 function sample() {
   download(
@@ -123,7 +126,7 @@ async function run() {
 }
 onUnmounted(() => clearInterval(timer));
 async function merge() {
-  if (!confirm("Merge both records? This cannot be undone.")) return;
+  if (!confirm(tr("Merge both records? This cannot be undone."))) return;
   const result = await save(
     "merge",
     {
@@ -140,69 +143,81 @@ async function merge() {
 </script>
 <template>
   <div class="stack" v-if="ui.page === 'imports'">
-    <h1>Import history</h1>
+    <h1>{{ tr("Import history") }}</h1>
     <div v-if="me.role !== 'rep'" class="sheet stack">
-      <h2>Import a CSV</h2>
+      <h2>{{ tr("Import a CSV") }}</h2>
       <p class="sub">
-        Use UTF-8 with a header row and up to 2,000 records. Each row needs a
-        stable external ID. Matching IDs update existing records. Import
-        companies before linking contacts.
+        {{
+          tr(
+            "Use UTF-8 with a header row and up to 2,000 records. Each row needs a stable external ID. Matching IDs update existing records. Import companies before linking contacts.",
+          )
+        }}
       </p>
       <div class="row wrap">
         <select
-          aria-label="Record type"
+          :aria-label="tr('Record type')"
           v-model="kind"
           @change="
             raw = [];
             preview = null;
           "
         >
-          <option value="contact">Contacts</option>
-          <option value="company">Companies</option></select
+          <option value="contact">{{ tr("Contacts") }}</option>
+          <option value="company">{{ tr("Companies") }}</option></select
         ><input
           type="file"
           :key="kind"
-          aria-label="CSV file"
+          :aria-label="tr('CSV file')"
           accept=".csv,text/csv"
           @change="parse"
-        /><button @click="sample"><I name="Download" />Example CSV</button>
+        /><button @click="sample">
+          <I name="Download" />{{ tr("Example CSV") }}
+        </button>
       </div>
       <div class="form" v-if="raw.length">
         <label v-for="(h, i) in headers"
           >{{ h
           }}<select v-model="mapping[i]" @change="preview = null">
-            <option value="">Ignore</option>
+            <option value="">{{ tr("Ignore") }}</option>
             <option v-for="col in cols" :value="col">{{ label(col) }}</option>
           </select></label
         >
       </div>
       <button v-if="raw.length" @click="check" :disabled="!!ui.pending">
-        Preview {{ raw.length }} rows
+        {{ tr("Preview {count} rows", { count: raw.length }) }}
       </button>
       <div v-if="preview" class="stack">
-        <b
-          >{{ preview.created }} new · {{ preview.updated }} updates ·
-          {{ preview.skipped }} unchanged ·
-          {{ preview.errors.length }} errors</b
-        >
+        <b>{{
+          tr(
+            "{created} new · {updated} updates · {skipped} unchanged · {errors} errors",
+            { ...preview, errors: preview.errors.length },
+          )
+        }}</b>
         <p class="warn" v-for="err in preview.errors.slice(0, 8)">
-          Row {{ err.line }} · {{ err.error }}
+          {{ tr("Row {line}", { line: err.line }) }} · {{ message(err.error) }}
         </p>
         <button
           class="primary"
           @click="run"
           :disabled="!!ui.pending || (!preview.created && !preview.updated)"
         >
-          Import valid rows
+          {{ tr("Import valid rows") }}
         </button>
       </div>
     </div>
     <div class="sheet row wrap" v-for="j in db.jobs">
-      <strong>{{ dateLabel(j.created) }} · {{ j.status }}</strong
-      ><span
-        >{{ j.progress }} processed · {{ j.result.created || 0 }} created ·
-        {{ j.result.updated || 0 }} updated ·
-        {{ j.result.skipped || 0 }} unchanged</span
+      <strong>{{ dateLabel(j.created) }} · {{ tr(j.status) }}</strong
+      ><span>{{
+        tr(
+          "{count} processed · {created} created · {updated} updated · {skipped} unchanged",
+          {
+            count: j.progress,
+            created: j.result.created || 0,
+            updated: j.result.updated || 0,
+            skipped: j.result.skipped || 0,
+          },
+        )
+      }}</span
       ><button
         v-if="j.result.errors?.length"
         @click="
@@ -212,23 +227,28 @@ async function merge() {
           )
         "
       >
-        Download {{ j.result.errors.length }} errors</button
+        {{
+          tr("Download {count} errors", { count: j.result.errors.length })
+        }}</button
       ><button
         v-if="j.status === 'failed'"
         @click="save('retry', { id: j.id }, 'Import queued')"
       >
-        Retry
+        {{ tr("Retry") }}
       </button>
     </div>
   </div>
   <div class="stack" v-else>
-    <h1>Duplicates</h1>
+    <h1>{{ tr("Duplicates") }}</h1>
     <div v-if="!duplicates.length" class="empty sheet">
       <I name="CheckCheck" :size="35" />
-      <h2>No matching records</h2>
+      <h2>{{ tr("No matching records") }}</h2>
       <p>
-        Matching email addresses, phone numbers and company domains will appear
-        here.
+        {{
+          tr(
+            "Matching email addresses, phone numbers and company domains will appear here.",
+          )
+        }}
       </p>
     </div>
     <div class="sheet row wrap" v-for="p in duplicates" :key="p.x.id + p.y.id">
@@ -240,7 +260,7 @@ async function merge() {
             {{ p.y.body.name }}
           </button>
         </div>
-        <small>Match · {{ p.reason }}</small>
+        <small>{{ tr("Match") }} · {{ p.reason }}</small>
       </div>
       <template v-if="me.role !== 'rep'"
         ><button
@@ -248,7 +268,7 @@ async function merge() {
             save('dismiss', { keep: p.x.id, drop: p.y.id }, 'Match dismissed')
           "
         >
-          Dismiss</button
+          {{ tr("Dismiss") }}</button
         ><button
           class="primary"
           @click="
@@ -259,20 +279,23 @@ async function merge() {
             panel('merge');
           "
         >
-          Review
+          {{ tr("Review") }}
         </button></template
       >
     </div>
     <Dialog
       wide
       v-if="ui.panel === 'merge'"
-      title="Review duplicate"
+      :title="tr('Review duplicate')"
       @close="panel('')"
       ><div class="stack">
         <p>
-          Keep <strong>{{ x.body.name }}</strong> and its owner. Transfer
-          associations and activities. Select any fields to use from the other
-          record.
+          {{
+            tr(
+              "Keep {name} and its owner. Transfer associations and activities. Select any fields to use from the other record.",
+              { name: x.body.name },
+            )
+          }}
         </p>
         <button
           @click="
@@ -280,15 +303,15 @@ async function merge() {
             use = [];
           "
         >
-          Swap records
+          {{ tr("Swap records") }}
         </button>
         <div class="tablewrap">
           <table>
             <thead>
               <tr>
-                <th>Field</th>
-                <th>Keep</th>
-                <th>Use other value</th>
+                <th>{{ tr("Field") }}</th>
+                <th>{{ tr("Keep") }}</th>
+                <th>{{ tr("Use other value") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -313,8 +336,10 @@ async function merge() {
             </tbody>
           </table>
         </div>
-        <p v-if="ui.error" class="error">{{ ui.error }}</p>
-        <button class="primary" @click="merge">Merge records</button>
+        <p v-if="ui.error" class="error">{{ message(ui.error) }}</p>
+        <button class="primary" @click="merge">
+          {{ tr("Merge records") }}
+        </button>
       </div></Dialog
     >
   </div>

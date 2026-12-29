@@ -119,6 +119,7 @@ func (a *app) auth(action string, in M) M {
 	if action == "reset" {
 		if row != nil && row.s("password") != "" && os.Getenv("SMTP_ADDR") != "" {
 			link := a.issueLink(row.s("id"), "reset")
+			preference := a.req.Header.Get("Accept-Language")
 			go func() {
 				from := env("SMTP_FROM", "crm@example.test")
 				host, _, _ := net.SplitHostPort(os.Getenv("SMTP_ADDR"))
@@ -126,7 +127,7 @@ func (a *app) auth(action string, in M) M {
 				if user := os.Getenv("SMTP_USER"); user != "" {
 					auth = smtp.PlainAuth("", user, os.Getenv("SMTP_PASSWORD"), host)
 				}
-				_ = smtp.SendMail(os.Getenv("SMTP_ADDR"), auth, from, []string{addr}, []byte("From: "+from+"\r\nTo: "+addr+"\r\nSubject: Reset your Open CRM password\r\n\r\nOpen this link within one hour:\r\n"+link+"\r\n"))
+				_ = smtp.SendMail(os.Getenv("SMTP_ADDR"), auth, from, []string{addr}, resetMessage(from, addr, link, preference))
 			}()
 		}
 		return M{}

@@ -14,6 +14,17 @@ cd open-crm
 
 Open [localhost:8080](http://localhost:8080), enter the one-time setup key printed by the script, choose a workspace ID and create your own administrator account. Keep **Include sample customer data** checked for a tour or uncheck it for an empty workspace. The generated `.env` stays local. The setup endpoint closes once the first workspace exists. There is no default password.
 
+### Language and regional formats
+
+Use the globe on the sign-in screen or top bar to switch between English and Vietnamese.
+The choice is saved in this browser. **Settings → Account** also lets you select a regional
+date and number format independently. Switching languages preserves workspace currency,
+time zone, record values, CSV keys and custom labels. Browser date pickers use the device locale.
+
+English is the default. Keep Vietnamese translations in `web/src/locales/vi.json`.
+Use `tr` for interface text, preserve named placeholders and keep stored option values
+separate from translated labels.
+
 The local [Mailpit inbox](http://localhost:8026) catches password reset emails. Invitations are private single-use links issued in **Settings → Team**. The default ports bind to the loopback interface. For different ports use `PORT=8181 MAIL_PORT=8126 ./start.sh` on first launch.
 
 ![Sales pipeline in Open CRM](docs/board.png)
