@@ -182,6 +182,75 @@ func TestSingleSignOn(t *testing.T) {
 	admin.ok("login", M{"email": "admin@example.test", "password": secret})
 }
 
+func TestSingleSignOnJoins(t *testing.T) {
+	srv := isolated(t)
+	fresh := func() client { cookies, _ := cookiejar.New(nil); return client{t, srv.URL, &http.Client{Jar: cookies}} }
+	admin, secret := fresh(), uid()
+	admin.ok("setup", M{"key": os.Getenv("SETUP_KEY"), "workspace": "main", "name": "Admin", "company": "Sample", "email": "admin@example.test", "password": secret})
+	admin.ok("save", M{"kind": "contact", "body": M{"name": "Customer", "email": "customer@example.test", "lifecycle": "Lead"}})
+	tx, _ := db.Begin()
+	other := app{tx: tx, w: "other"}
+	other.initialize(M{"name": "Other", "company": "Other", "email": "admin@example.test", "password": secret})
+	check(tx.Commit())
+	p := newIdentityProvider(t)
+	t.Setenv("OIDC_JOIN_WORKSPACE", "main")
+	expect := func(c client, path, page string) {
+		t.Helper()
+		if got := c.visit(path); got != page {
+			t.Fatalf("%v: ended up on %s instead of %s", p.says, got, page)
+		}
+	}
+
+	p.says = M{"sub": "1", "email": "New@example.test", "email_verified": true, "name": "New Person", "groups": []string{"admin"}}
+	c := fresh()
+	expect(c, "/auth/start", "/")
+	state := c.ok("state", M{})
+	me := state.m("me")
+	if me.s("name") != "New Person" || me.s("email") != "new@example.test" || me.s("role") != "rep" || me.s("team") != joinTeam {
+		t.Fatal("joined as", me)
+	}
+	if len(state.a("members")) != 1 || strings.Contains(encode(state), "Customer") {
+		t.Fatal("someone who just joined sees more than their own", state)
+	}
+	c.send(403, "invite", M{"name": "X", "team": "Sales", "email": "x@example.test", "role": "admin"})
+	members := func() int { return len(admin.ok("state", M{}).a("members")) }
+	expect(fresh(), "/auth/start", "/")
+	if n := members(); n != 2 {
+		t.Fatalf("%d members after the second sign-in", n)
+	}
+
+	// Without a name, the address says who it is. An invitation still decides the role and the team.
+	p.says = M{"sub": "2", "email": "lan@example.test", "email_verified": true}
+	c = fresh()
+	expect(c, "/auth/start", "/")
+	if name := c.ok("state", M{}).m("me").s("name"); name != "lan" {
+		t.Fatal("joined as", name)
+	}
+	admin.ok("invite", M{"name": "Boss", "team": "Sales", "email": "boss@example.test", "role": "manager"})
+	p.says = M{"sub": "3", "email": "boss@example.test", "email_verified": true}
+	c = fresh()
+	expect(c, "/auth/start", "/")
+	if role := c.ok("state", M{}).m("me").s("role"); role != "manager" {
+		t.Fatal("invited as a manager, joined as", role)
+	}
+
+	// Disabled members, unverified addresses and other workspaces stay as they are.
+	admin.ok("member", M{"id": me.s("id"), "name": "New Person", "team": joinTeam, "active": false, "role": "rep"})
+	for _, sub := range []string{"1", "4"} {
+		p.says = M{"sub": sub, "email": "new@example.test", "email_verified": true}
+		expect(fresh(), "/auth/start", "/#signin=account")
+	}
+	p.says = M{"sub": "5", "email": "unverified@example.test"}
+	expect(fresh(), "/auth/start", "/#signin=email")
+	p.says = M{"sub": "5", "email": "stranger@example.test", "email_verified": true}
+	expect(fresh(), "/auth/start?workspace=other", "/#signin=account")
+	t.Setenv("OIDC_JOIN_WORKSPACE", "missing")
+	expect(fresh(), "/auth/start?workspace=missing", "/#signin=account")
+	if n := members(); n != 4 {
+		t.Fatalf("%d members", n)
+	}
+}
+
 func TestSingleSignOnRefusesBadAnswers(t *testing.T) {
 	srv := isolated(t)
 	fresh := func() client { cookies, _ := cookiejar.New(nil); return client{t, srv.URL, &http.Client{Jar: cookies}} }
@@ -243,6 +312,15 @@ func TestSingleSignOnSettings(t *testing.T) {
 		t.Setenv("OIDC_CLIENT_SECRET", x.secret)
 		if e := checkSSO(); (e == nil) != x.ok {
 			t.Errorf("%+v: %v", x, e)
+		}
+	}
+	t.Setenv("OIDC_ISSUER", "https://id.example.test/")
+	t.Setenv("OIDC_CLIENT_ID", "crm")
+	t.Setenv("OIDC_CLIENT_SECRET", "s")
+	for join, ok := range map[string]bool{"": true, "main": true, "My team": false} {
+		t.Setenv("OIDC_JOIN_WORKSPACE", join)
+		if e := checkSSO(); (e == nil) != ok {
+			t.Errorf("OIDC_JOIN_WORKSPACE=%q: %v", join, e)
 		}
 	}
 }

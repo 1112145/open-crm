@@ -18,8 +18,10 @@ import (
 )
 
 // An OpenID Connect provider only proves who someone is. Membership, role and team stay in the workspace.
+// OIDC_JOIN_WORKSPACE can name one workspace that everyone at the provider may join.
 
 const attemptCookie = "crm_signin"
+const joinTeam = "New members"
 
 var ssoClient = &http.Client{Timeout: 10 * time.Second}
 var discovered struct {
@@ -47,6 +49,9 @@ func checkSSO() error {
 	u, e := url.Parse(issuer)
 	if e != nil || u.Host == "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
 		return errors.New("OIDC_ISSUER must be an https address")
+	}
+	if join := os.Getenv("OIDC_JOIN_WORKSPACE"); join != "" && !slug.MatchString(join) {
+		return errors.New("OIDC_JOIN_WORKSPACE must be a workspace ID")
 	}
 	return nil
 }
@@ -131,6 +136,7 @@ func ssoFinish(w http.ResponseWriter, r *http.Request) string {
 		panic("the token belongs to another attempt")
 	}
 	var claims struct {
+		Name     string `json:"name"`
 		Email    string `json:"email"`
 		Verified any    `json:"email_verified"`
 	}
@@ -144,19 +150,23 @@ func ssoFinish(w http.ResponseWriter, r *http.Request) string {
 	check(e)
 	defer tx.Rollback()
 	a := app{tx: tx, writer: w, req: r, w: kept[3]}
-	a.signInAs(token.Issuer+" "+token.Subject, addr)
+	a.signInAs(token.Issuer+" "+token.Subject, addr, strings.TrimSpace(claims.Name))
 	check(tx.Commit())
 	return "/"
 }
 
 // signInAs opens a session for the member with this identity. The first time, the verified address finds the member.
-func (a *app) signInAs(identity, addr string) {
+func (a *app) signInAs(identity, addr, name string) {
 	row := a.one("select id,active from members where w=$1 and identity=$2 for update", a.w, identity)
 	if row == nil {
 		if addr == "" {
 			panic(denied("email"))
 		}
 		row = a.one("select id,active from members where w=$1 and email=$2 for update", a.w, addr)
+		if row == nil && a.w == os.Getenv("OIDC_JOIN_WORKSPACE") {
+			a.join(addr, name)
+			row = a.one("select id,active from members where w=$1 and email=$2 for update", a.w, addr)
+		}
 	}
 	if row == nil || !row.b("active") {
 		panic(denied("account"))
@@ -166,4 +176,21 @@ func (a *app) signInAs(identity, addr string) {
 		a.event("Identity provider linked", a.person, nil)
 	}
 	a.signIn(a.person)
+}
+
+// join adds someone whom nobody has invited. They only see their own records, and their team has no
+// one but others who joined like this, until an administrator changes that.
+func (a *app) join(addr, name string) {
+	if a.one("select id from workspaces where id=$1", a.w) == nil {
+		return
+	}
+	if name == "" {
+		name, _, _ = strings.Cut(addr, "@")
+	}
+	id := uid()
+	// The same person may be signing in twice at this moment.
+	if a.exec("insert into members(id,w,name,email,role,team) values($1,$2,$3,$4,'rep',$5) on conflict do nothing", id, a.w, name, email(addr), joinTeam) == 1 {
+		a.person = id
+		a.event("Member joined", id, nil)
+	}
 }

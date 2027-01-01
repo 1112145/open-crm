@@ -38,6 +38,7 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_NAME: ${OIDC_NAME:-}
+      OIDC_JOIN_WORKSPACE: ${OIDC_JOIN_WORKSPACE:-}
     ports:
       - "127.0.0.1:${PORT:-8080}:8080"
     healthcheck:
