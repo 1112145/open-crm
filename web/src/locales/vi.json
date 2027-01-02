@@ -419,6 +419,7 @@
   "Use a non-negative amount in whole minor units.": "Nhập số tiền không âm theo đơn vị tiền tệ nhỏ nhất.",
   "Use a password between 12 and 72 bytes.": "Dùng mật khẩu dài từ 12 đến 72 byte.",
   "Use a short, lowercase workspace ID.": "Dùng mã không gian làm việc ngắn, viết thường.",
+  "Use another {name} account": "Dùng tài khoản {name} khác",
   "Use other value": "Dùng giá trị còn lại",
   "Use the setup key from your server.": "Dùng khóa thiết lập từ máy chủ của bạn.",
   "Use unique identifiers and non-empty names.": "Mỗi mã phải là duy nhất và tên không được để trống.",

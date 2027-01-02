@@ -28,7 +28,7 @@ To let everyone at the provider in without an invitation, set `OIDC_JOIN_WORKSPA
 
 The provider has to send `email` and `email_verified: true`. The first sign-in links the member who has that address, and later ones recognize the person by the issuer and subject, even with a new address. Only use a provider that confirms the addresses of its people: whoever has a member's address confirmed there can sign in as that member. authentik reports every address as unverified until you [replace its `email` scope mapping](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/).
 
-Sign-out ends the session in the CRM, not at the provider. Blocking someone at the provider stops new sign-ins, and an open session lasts up to 12 hours. Disable the member or choose **Revoke** in the CRM to end it at once.
+Sign-out ends the session in the CRM, not at the provider. To change to another person there, use the button **Use another … account**, which asks the provider to show its sign-in page again (`prompt=login`). Blocking someone at the provider stops new sign-ins, and an open session lasts up to 12 hours. Disable the member or choose **Revoke** in the CRM to end it at once.
 
 Passwords keep working, so keep one administrator with a password for the day the provider is unavailable. The CRM does not let you disable the last one.
 

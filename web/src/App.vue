@@ -91,10 +91,14 @@ async function status() {
     sso.value = server.sso;
   });
 }
-function provider() {
+function provider(other) {
   const workspace = creds.value.workspace || "main";
   localStorage.setItem("workspace", workspace);
-  location.assign("/auth/start?workspace=" + encodeURIComponent(workspace));
+  location.assign(
+    "/auth/start?workspace=" +
+      encodeURIComponent(workspace) +
+      (other ? "&prompt=login" : ""),
+  );
 }
 async function enter() {
   await perform(async () => {
@@ -238,9 +242,14 @@ onUnmounted(() => {
           )
         }}<I name="ArrowRight" />
       </button>
-      <button type="button" v-if="sso && mode === 'login'" @click="provider">
-        {{ tr("Continue with {name}", { name: sso }) }}
-      </button>
+      <template v-if="sso && mode === 'login'">
+        <button type="button" @click="provider(false)">
+          {{ tr("Continue with {name}", { name: sso }) }}
+        </button>
+        <button type="button" @click="provider(true)">
+          {{ tr("Use another {name} account", { name: sso }) }}
+        </button>
+      </template>
       <button
         type="button"
         v-if="mode !== 'setup'"

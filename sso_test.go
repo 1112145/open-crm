@@ -182,6 +182,21 @@ func TestSingleSignOn(t *testing.T) {
 	admin.ok("login", M{"email": "admin@example.test", "password": secret})
 }
 
+// A provider without a list of accounts would sign in the previous person again.
+func TestSingleSignOnOtherAccount(t *testing.T) {
+	srv := isolated(t)
+	newIdentityProvider(t)
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for query, want := range map[string]string{"": "select_account", "?prompt=login": "login", "?prompt=none": "select_account"} {
+		res, e := c.Get(srv.URL + "/auth/start" + query)
+		check(e)
+		res.Body.Close()
+		if to, e := res.Location(); e != nil || to.Query().Get("prompt") != want {
+			t.Errorf("%q: sent to %v, %v", query, to, e)
+		}
+	}
+}
+
 func TestSingleSignOnJoins(t *testing.T) {
 	srv := isolated(t)
 	fresh := func() client { cookies, _ := cookiejar.New(nil); return client{t, srv.URL, &http.Client{Jar: cookies}} }

@@ -110,7 +110,12 @@ func ssoStart(w http.ResponseWriter, r *http.Request) string {
 	state, nonce, verifier := rand.Text(), rand.Text(), oauth2.GenerateVerifier()
 	attempt(w, strings.Join([]string{state, nonce, verifier, workspace}, "."), 600)
 	// The previous person may still be signed in at the provider on a shared computer.
-	return cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "select_account"))
+	prompt := "select_account"
+	if r.URL.Query().Get("prompt") == "login" {
+		// Some providers, such as authentik, have no list to choose from. They can only ask again.
+		prompt = "login"
+	}
+	return cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", prompt))
 }
 func ssoFinish(w http.ResponseWriter, r *http.Request) string {
 	c, e := r.Cookie(attemptCookie)
